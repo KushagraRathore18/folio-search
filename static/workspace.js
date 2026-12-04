@@ -295,7 +295,7 @@ byId('query-suggestions').addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (reader.open || indexDialog.open || helpDialog.open || event.isComposing || event.defaultPrevented) return;
+  if (document.querySelector('dialog[open]') || event.isComposing || event.defaultPrevented) return;
   if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
     event.preventDefault();
     queryInput.focus();
@@ -318,7 +318,7 @@ document.addEventListener('keydown', (event) => {
   cards[next].focus();
 });
 
-for (const dialog of [reader, indexDialog, helpDialog]) {
+for (const dialog of [reader, indexDialog, helpDialog, byId('upload-dialog')]) {
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
   let pressedOutside = false;
   const outside = (event) => {
@@ -351,10 +351,7 @@ byId('index-form').addEventListener('submit', async (event) => {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({folder_path: folderPath}),
     });
-    cancelSearch();
-    renderIndex({...data, folder_path: folderPath});
-    showResults([], '', '');
-    if (queryInput.value.trim()) runSearch();
+    switchCollection(data);
   } catch (error) {
     byId('index-time').textContent = '';
     const alert = byId('index-error');
@@ -422,7 +419,7 @@ async function openNote(filename, matchedTerms, revision) {
   resetCopy();
   byId('reader-file').textContent = filename;
   const type = fileType(filename);
-  byId('reader-type').textContent = type;
+  byId('reader-type').textContent = type === '.pdf' ? '.pdf · Extracted PDF text' : type;
   byId('reader-type').hidden = !type;
   showReaderMessage('Opening document…', '');
   if (!reader.open) reader.showModal();
@@ -582,3 +579,112 @@ function paintDocument(raw, filename, matchedTerms) {
 
 renderIndex(initialIndex);
 showRecentSearches();
+
+function switchCollection(data) {
+  cancelSearch();
+  byId('folder-path').value = data.folder_path;
+  renderIndex(data);
+  showResults([], '', '');
+  if (queryInput.value.trim()) runSearch();
+}
+
+for (const button of document.querySelectorAll('[data-folder]')) {
+  button.addEventListener('click', () => {
+    if (byId('index-button').disabled) return;
+    byId('folder-path').value = button.dataset.folder;
+    byId('index-form').requestSubmit();
+  });
+}
+
+const uploadDialog = byId('upload-dialog');
+const fileInput = byId('note-files');
+const dropArea = byId('drop-area');
+let selectedNotes = [];
+let uploading = false;
+
+function renderSelection() {
+  const list = byId('selected-notes');
+  list.replaceChildren();
+  for (const file of selectedNotes) {
+    const item = element('li');
+    const remove = element('button', 'text-button', 'Remove');
+    remove.setAttribute('aria-label', 'Remove ' + file.name);
+    remove.disabled = uploading;
+    remove.addEventListener('click', () => {
+      selectedNotes = selectedNotes.filter(note => note !== file);
+      renderSelection();
+      byId('browse-notes').focus();
+    });
+    item.append(element('span', '', file.name), remove);
+    list.append(item);
+  }
+  byId('selected-count').textContent = selectedNotes.length + ' selected';
+  byId('browse-notes').disabled = uploading;
+  byId('upload-submit').disabled = uploading || !selectedNotes.length;
+}
+
+function selectFiles(files) {
+  if (uploading) return;
+  byId('upload-status').textContent = '';
+  const report = byId('upload-report');
+  report.replaceChildren();
+  for (const file of files) {
+    let reason = '';
+    if (!/\.(txt|md|pdf)$/i.test(file.name)) reason = 'Choose TXT, Markdown or a text-based PDF.';
+    else if (file.size > 10 * 1024 * 1024) reason = 'File exceeds 10 MiB.';
+    else if (selectedNotes.length >= 10) reason = 'Select at most 10 notes at once.';
+    else if (selectedNotes.some(note => note.name === file.name)) reason = 'Already selected.';
+    if (reason) report.append(element('li', '', file.name + ' — ' + reason));
+    else selectedNotes.push(file);
+  }
+  renderSelection();
+}
+
+byId('add-notes').addEventListener('click', () => {
+  if (!uploading && !selectedNotes.length) {
+    byId('upload-status').textContent = '';
+    byId('upload-report').replaceChildren();
+  }
+  renderSelection();
+  uploadDialog.showModal();
+});
+byId('browse-notes').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  selectFiles(fileInput.files);
+  fileInput.value = '';
+});
+for (const eventName of ['dragover', 'drop']) {
+  dropArea.addEventListener(eventName, event => {
+    event.preventDefault();
+    if (eventName === 'drop') selectFiles(event.dataTransfer.files);
+  });
+}
+
+byId('upload-submit').addEventListener('click', async () => {
+  if (uploading || !selectedNotes.length) return;
+  uploading = true;
+  renderSelection();
+  const status = byId('upload-status');
+  const report = byId('upload-report');
+  report.replaceChildren();
+  status.textContent = 'Uploading and indexing…';
+  try {
+    const body = new FormData();
+    for (const file of selectedNotes) body.append('files', file);
+    const data = await getJson('/api/upload', {method: 'POST', body});
+    for (const name of data.added) report.append(element('li', '', name + ' — Added'));
+    for (const item of data.rejected) report.append(element('li', '', item.filename + ' — ' + item.reason));
+    if (data.added.length) {
+      switchCollection(data);
+      status.textContent = data.added.length + ' added. Now searching My uploaded notes (' + data.indexed_count + ' indexed).';
+    } else {
+      status.textContent = 'No notes added. See the reasons below.';
+    }
+    selectedNotes = [];
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    uploading = false;
+    renderSelection();
+  }
+});

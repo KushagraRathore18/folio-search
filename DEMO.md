@@ -6,5 +6,9 @@
 4. **Correct a typo.** Type `Python serch engine`. Show the original results, then click **Python search engine** in the suggestion to run the correction.
 5. **Explain stop words.** Search `the search engine`. Only two terms score, while the original three-word phrase can still earn ×2. Enter `the and of` to show the more-specific-topic message.
 6. **Read a note.** Search `machine learning`, press ↓ and Enter. Show the highlighted note, click **Copy text**, and press Esc. Clear the input to show recent submitted searches.
-7. **Add and re-index.** In a new folder beside sample_notes named `demo-extra`, save a UTF-8 file named `garden.txt` containing “Saffron grows in the garden.” Set **Settings → Notes folder** to `./demo-extra` and click **Re-index**. Search `saffron`. Add a second text file containing “Saffron flowers”, re-index, and show both results.
-8. **Show error handling and restore.** Try `./missing-demo-folder` in Settings. The error leaves the current index usable. Set the path back to `./sample_notes`, click **Re-index**, and expand **Skipped files** to show the reasons. Close Settings and clear the query.
+7. **Upload unseen notes.** Select **+ Add notes**. Browse or drop the three files in `demo_notes/` and choose **Add & index**. On a fresh installation, the status reports three additions. Use a new filename for repeat demonstrations because existing names are skipped.
+8. **Search your own collection.** Try `hygrometer`, `spectroscope`, then `diffraction grating`. Expand **Why this result?** on the PDF and open the reader. The phrase is on page two. **Copy text** includes both pages.
+9. **Show a rejected file.** Select `sample_notes/corrupted_binary.txt` and submit. Read the reason. Search for `parallax` to show the earlier upload is still available.
+10. **Switch collections.** In Settings, choose **Sample notes** and then **My uploaded notes**. Uploaded originals survive a restart. End on **Sample notes** and clear the query.
+
+**Viva question — how can a PDF use the same ranking code?** The loader gives the engine a filename and a text string for every document. Once pypdf has extracted the words, the engine can count and rank them exactly as it does for a text file. Image-only notes would require OCR to produce those words.

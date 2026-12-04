@@ -1,8 +1,67 @@
-"""Read UTF-8 notes from one directory and report every skipped entry."""
+"""Read text and PDF notes from one directory and report every skipped entry."""
 
 import os
 import stat
 from pathlib import Path
+
+from pypdf import PdfReader, apply_configuration
+
+
+MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_PDF_PAGES = 200
+MAX_PDF_CHARS = 1_000_000
+
+
+def extract_pdf(stream):
+    """Read text in page order. Blank pages contribute no search terms."""
+    if stream.read(5) != b"%PDF-":
+        raise ValueError("Invalid PDF header.")
+    stream.seek(0)
+    pages = []
+    length = 0
+    try:
+        # Limit large compressed streams and deep page trees during parsing as well.
+        with apply_configuration(page_tree_maximum_page_entries=4096,
+                                 zlib_maximum_output_length=16_000_000,
+                                 stream_decoding_work_maximum_length=32_000_000):
+            reader = PdfReader(stream, strict=True)
+            if reader.is_encrypted:
+                raise ValueError("Encrypted PDFs are not supported.")
+            if len(reader.pages) > MAX_PDF_PAGES:
+                raise ValueError(f"PDF exceeds the {MAX_PDF_PAGES}-page limit.")
+            for page in reader.pages:
+                text = (page.extract_text() or "").strip()
+                if text:
+                    length += len(text) + (2 if pages else 0)
+                    if length > MAX_PDF_CHARS:
+                        raise ValueError("PDF exceeds the extracted-text limit.")
+                    pages.append(text)
+    except ValueError:
+        raise
+    except Exception as exc:
+        # The PDF parser can raise different exceptions for malformed objects.
+        raise ValueError("Could not read PDF. It may be damaged or exceed parser limits.") from exc
+    if not pages:
+        raise ValueError("This PDF contains no searchable text. Scanned PDFs are not supported.")
+    return "\n\n".join(pages)
+
+
+def read_document(stream, filename):
+    if Path(filename).suffix.lower() == ".pdf":
+        stream.seek(0, 2)
+        if stream.tell() > MAX_FILE_BYTES:
+            raise ValueError("PDF exceeds 10 MiB.")
+        stream.seek(0)
+        return extract_pdf(stream)
+    try:
+        text = stream.read().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Unreadable encoding (binary or non-UTF8)") from exc
+    if not text:
+        raise ValueError("Empty file")
+    if not text.strip():
+        raise ValueError("Whitespace-only file")
+    return text
 
 
 def load_directory(folder_path: str) -> dict:
@@ -47,21 +106,13 @@ def load_directory(folder_path: str) -> dict:
             ):
                 raise PermissionError("File has no read permission")
 
-            with target.open(encoding="utf-8", newline="") as note:
-                content = note.read()
-            if not content:
-                skipped.append({"filename": entry.name, "reason": "Empty file"})
-                continue
-            if not content.strip():
-                skipped.append({"filename": entry.name, "reason": "Whitespace-only file"})
-                continue
+            with target.open("rb") as note:
+                content = read_document(note, entry.name)
             documents.append({"filename": entry.name, "content": content})
         except PermissionError:
             skipped.append({"filename": entry.name, "reason": "Permission denied"})
-        except UnicodeDecodeError:
-            skipped.append(
-                {"filename": entry.name, "reason": "Unreadable encoding (binary or non-UTF8)"}
-            )
+        except ValueError as exc:
+            skipped.append({"filename": entry.name, "reason": str(exc)})
         except IsADirectoryError:
             skipped.append({"filename": entry.name, "reason": "Subdirectory (not indexed)"})
         except OSError as exc:

@@ -1,6 +1,6 @@
 # Folio — Mini Search Engine
 
-Folio searches a folder of local notes. When you remember a phrase but forget the filename, enter what you remember to see ranked excerpts, open the full note, and find out why it matched.
+Folio v1.1 searches local notes and text-based PDFs. When you remember a phrase but forget the filename, enter what you remember to see ranked excerpts, open the full note, and find out why it matched.
 
 ![Folio homepage](docs/homepage.jpg)
 
@@ -33,15 +33,33 @@ Open [Folio on port 5001](http://127.0.0.1:5001/). Stop the server with Ctrl+C. 
 
 - Search for `python` or `PYTHON`. Matching ignores capitalization. Try `Python search engine` and expand **Why this result?** under the first two notes.
 - Type `Python serch engine` and click the spelling suggestion. Live searches keep the original input until you choose a correction.
-- Open a result to read the highlighted note. **Copy text** copies the original file text, including Markdown. Esc closes the reader.
+- Open a result to read the highlighted note. **Copy text** copies the original text for TXT or Markdown, and the extracted text for PDFs. Esc closes the reader.
 - Press / or Ctrl+K (⌘K on Mac) to focus search. Use the arrow keys to select a result and Enter to open it. An empty focused field shows up to five distinct submitted queries. History and the light/dark theme are stored in this browser.
 - Open **Settings** to select a folder, re-index after editing files, or see skipped filenames and reasons. Relative paths start at the project directory. The interface also works in a single column on narrow screens.
 
 ![Search results with the ranking explanation open](docs/ranking.jpg)
 
+## Add your own notes
+
+Choose **+ Add notes**, browse or drop one or more files, review the list, and select **Add & index**. Success switches the active collection to **My uploaded notes**. Search immediately, or keep typing in an existing search. Additional uploads append to the collection. An identical filename is skipped with a reason. Rename the new file if you want both copies. A batch can contain both successful and rejected files.
+
+![Choosing files to add](docs/upload.jpg)
+
+The three files in `demo_notes/` are ready to upload. Search for `hygrometer` in the TXT, `spectroscope` in the Markdown, or `diffraction grating` on page two of the PDF. In **Settings**, use **Sample notes**, **My uploaded notes**, or enter a custom folder and click **Re-index**. On startup the sample notes are active. Choose **My uploaded notes** to reopen saved uploads.
+
+### What the upload code does
+
+1. The HTML file input lets the user select multiple files. The picker and drop area both pass files to the same JavaScript function. Removing a selection only changes that list.
+2. JavaScript places the files into a `FormData` object, a browser container for form fields and binary files. A single request sends it to `POST /api/upload`. Flask provides those files in `request.files`.
+3. Python checks the name, extension, size and contents. It accepts plain filenames, including spaces and Unicode, and rejects paths and reserved names. Opening an accepted file in exclusive binary creation mode (`xb`) saves the original bytes and prevents replacing an existing name.
+4. For PDFs, `PdfReader` reads the pages. A loop calls `extract_text()` on each page and joins nonempty pages with a blank line. The reader highlights this extracted text and can copy it. Columns, tables, and line breaks depend on how the PDF was authored.
+5. Folio keeps the originals under `uploaded_notes/` beside the application. It loads the existing collection, adds the validated documents, and builds the usual dictionary index with a fresh revision. Files supply persistence and the dictionary supplies fast lookups, so a database is unnecessary.
+
+**Limits.** Upload up to 10 files, 10 MiB each, with a 32 MiB cap on the entire multipart request including form overhead. PDFs in uploads or custom folders also have a 200-page and 1,000,000-character extraction limit. Parser limits can reject unusually complex PDFs. TXT and Markdown uploads must contain nonempty UTF-8 text. Password-protected PDFs, scans without text, Word, PowerPoint and images are unsupported. OCR recognizes letters in pictures. Folio instead reads text already embedded in the PDF.
+
 ## How a search works
 
-1. **Load the folder.** Python reads immediate regular files as UTF-8 text. Plain text and Markdown notes work best. Empty files, whitespace-only files, decoding failures and unreadable entries appear in Settings. Links that resolve outside the folder are skipped.
+1. **Load the folder.** Python reads text from immediate regular files. It extracts text from .pdf files and decodes other folder files as UTF-8. Empty files, whitespace-only files, decoding failures and unreadable entries appear in Settings. Links that resolve outside the folder are skipped.
 2. **Build an inverted index.** Think of an index at the back of a book. A dictionary maps each lowercase word to the files containing it. For each file, it stores a count and a list of word positions. For example, in “Python helps Python”, the positions of `python` are 0 and 2. Letters, digits and underscores form word tokens.
 3. **Choose candidates.** Folio keeps the original query and filters its words using a small English stop-word set. Any remaining word can retrieve a document. For `the search engine`, only `search` and `engine` contribute to the base score. A query such as `the and of` prompts you to enter a more specific topic.
 4. **Rank candidates with TF-IDF.** For each distinct scoring word, multiply its frequency in the document by its frequency in the query and its rarity in the collection. The rarity weight is `1 + ln((N + 1) / (df + 1))`, where `N` counts indexed documents and `df` counts documents containing the word. Add the contributions. Repetition and rarer terms can raise a score.
@@ -51,24 +69,26 @@ Open [Folio on port 5001](http://127.0.0.1:5001/). Stop the server with Ctrl+C. 
 
 Re-indexing builds a replacement in memory and gives it a new revision ID. A reader request carries the revision from its search. If another tab changes the index, Folio offers to refresh the results. An invalid folder leaves the current index available.
 
-![Full Markdown note with highlighted words](docs/reader.jpg)
+![Extracted PDF text with a highlighted match](docs/reader.jpg)
 
 ## Project structure and stack
 
 Python handles retrieval, Flask serves HTML and JSON, and the browser uses HTML, CSS and plain JavaScript. pytest runs the automated checks.
 
 ```text
-app.py                  Flask routes for the page, indexing, search and document retrieval
+app.py                  Flask routes, upload validation and storage, collection switching
 engine.py               Word index, counts, positions, scoring, explanations and suggestions
-loader.py               Folder validation, UTF-8 reading and skipped-file reasons
+loader.py               Folder validation, UTF-8 reading, PDF extraction and skipped reasons
 snippets.py             Context selection, escaping and highlighting
 setup_demo_data.py       Recreate the sample collection and error fixtures
 benchmark.py            Generate temporary notes and time real engine operations
-requirements.txt        Tested Flask and pytest versions
+requirements.txt        Tested Flask, pypdf and pytest versions
 templates/index.html    Page structure, controls and dialogs
 static/style.css        Themes, layout and typography
 static/workspace.js     Live search, reader, keyboard controls, history and settings
 sample_notes/           Eight demonstration notes and four edge-case fixtures
+demo_notes/             Three educational upload fixtures, including a two-page PDF
+tests/test_upload.py    Upload, PDF, persistence and validation checks
 tests/test_search.py    Engine, loader, snippet and Flask API regression tests
 docs/                   Homepage, ranking and reader screenshots
 DEMO.md                 Short live demonstration checklist
@@ -77,21 +97,23 @@ README.md               Setup, implementation and release measurements
 
 ## Verification and performance
 
-Run `python -m pytest -v` and `python benchmark.py` with the project environment active. On Windows you can use `.\.venv\Scripts\python.exe` in place of `python`. The release suite passed **27 tests with 0 failures** on macOS. Browser checks covered the reader, raw-text copy, case-insensitive keyword search, rankings, spelling, history, stale results, settings, themes and narrow-screen layout.
+Run `python -m pytest -v` and `python benchmark.py` with the project environment active. On Windows you can use `.\.venv\Scripts\python.exe` in place of `python`. The release suite passed **46 tests with 0 failures** on macOS. Browser checks covered the reader, raw-text copy, case-insensitive keyword search, rankings, spelling, history, stale results, settings, themes and narrow-screen layout.
 
 Three benchmark runs used Python 3.9.6 on macOS 27.0.1 (arm64, Apple M5, 16 GB). Each temporary note contained 120 tokens. Each run timed four queries 100 times per collection and verified the matching filenames and the expected phrase boost. The table gives the median of the three measured index times and the median of the three per-run average query times.
 
 | Indexed documents | Index construction | Average query | Expected results |
 | ---: | ---: | ---: | --- |
-| 100 | 3.030 ms | 0.027 ms | Passed in all runs |
-| 500 | 15.113 ms | 0.142 ms | Passed in all runs |
-| 1,000 | 30.847 ms | 0.277 ms | Passed in all runs |
+| 100 | 3.539 ms | 0.027 ms | Passed in all runs |
+| 500 | 15.206 ms | 0.151 ms | Passed in all runs |
+| 1,000 | 30.385 ms | 0.298 ms | Passed in all runs |
 
-These are in-memory timings on short synthetic notes. Generating files, reading them from disk, spelling suggestions, snippets, HTTP requests and browser rendering fall outside the timers. Real folders and machines will give different times.
+Separately, one run loaded the three educational files, including PDF extraction, in 5.06 ms and built their index in 0.055 ms. Page complexity affects extraction time.
+
+The table reports in-memory timings on short synthetic notes. Generating files, reading them from disk, spelling suggestions, snippets, HTTP requests and browser rendering fall outside the timers. Real folders and machines will give different times.
 
 ## Scope and limitations
 
-- The loader attempts UTF-8 decoding regardless of extension. PDF and Word files need conversion to plain text. Markdown support includes headings, lists, emphasis, code, quotes and ordinary web links.
+- Uploads accept .txt, .md and text-based .pdf. For other formats, export the text first. Markdown support includes headings, lists, emphasis, code, quotes and ordinary web links.
 - Search uses exact word tokens. Word forms and synonyms can produce different results. Spelling suggestions depend on the vocabulary in the selected folder. Raw term counts can favor longer notes.
 - The active index lives in memory, covers one folder level and is shared by the tabs using this server. Re-index after file changes. Restarting returns to the sample folder. Run the development server locally.
 - On POSIX systems, the demo normally indexes eight notes and skips four entries. Windows normally indexes the permission fixture too, giving nine indexed and three skipped. The release was exercised on macOS. Windows and Linux commands are provided for those platforms.

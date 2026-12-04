@@ -38,6 +38,7 @@
         <span class="brand-description">local search</span>
       </div>
       <div class="header-actions">
+        <button id="add-notes" class="button" type="button" aria-haspopup="dialog">+ Add notes</button>
         <button id="index-toggle" class="button settings-toggle" type="button" aria-haspopup="dialog">
           <svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg> Settings
         </button>
@@ -98,6 +99,27 @@
     <button id="help-toggle" type="button" class="text-button" aria-haspopup="dialog">How search works</button>
   </footer>
 
+  <dialog id="upload-dialog" class="small-dialog" aria-labelledby="upload-title">
+    <div class="dialog-header">
+      <h2 id="upload-title">Add notes</h2>
+      <button type="button" class="icon-button" data-close aria-label="Close add notes">×</button>
+    </div>
+    <div class="dialog-body">
+      <p class="upload-intro">Add documents to your searchable collection.</p>
+      <div class="drop-area" id="drop-area">
+        <p>Drag and drop your notes here</p>
+        <button class="button" type="button" id="browse-notes">Browse files</button>
+        <input type="file" id="note-files" accept=".txt,.md,.pdf" multiple hidden>
+      </div>
+      <p class="setting-hint">UTF-8 TXT, Markdown and text-based PDFs. Up to 10 files, 10 MiB each. Scanned and encrypted PDFs cannot be searched.</p>
+      <p id="selected-count" class="setting-hint" role="status"></p>
+      <ul id="selected-notes" class="upload-list"></ul>
+      <button class="button button-primary" type="button" id="upload-submit" disabled>Add &amp; index</button>
+      <p id="upload-status" role="status"></p>
+      <ul id="upload-report" class="upload-list"></ul>
+    </div>
+  </dialog>
+
   <dialog id="index-dialog" class="small-dialog" aria-labelledby="index-title">
     <div class="dialog-header">
       <h2 id="index-title">Index settings</h2>
@@ -108,12 +130,16 @@
     <div class="dialog-body">
       <p class="index-current"><strong id="settings-count"></strong><span id="settings-folder" class="mono"></span></p>
       <form id="index-form" class="folder-form">
+        <div class="collection-options" aria-label="Choose a collection">
+          <button type="button" class="button" data-folder="./sample_notes">Sample notes</button>
+          <button type="button" class="button" data-folder="./uploaded_notes">My uploaded notes</button>
+        </div>
         <label for="folder-path">Notes folder</label>
         <div class="folder-controls">
           <input id="folder-path" name="folder_path" value="{{ initial_index.folder_path }}" aria-describedby="format-hint" autocomplete="off" spellcheck="false" required>
           <button id="index-button" class="button button-primary" type="submit">Re-index</button>
         </div>
-        <p class="setting-hint" id="format-hint">UTF-8 text, with basic Markdown rendering for <code>.md</code> files.</p>
+        <p class="setting-hint" id="format-hint">UTF-8 text, Markdown, and PDFs with extractable text.</p>
         <p id="index-error" class="index-error" role="alert" hidden></p>
         <p id="index-time" class="index-time" role="status"></p>
       </form>

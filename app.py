@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from io import BytesIO
+from pathlib import Path, PureWindowsPath
+from threading import Lock
 from time import perf_counter
 from uuid import uuid4
 
 from flask import Flask, jsonify, render_template, request
 
 from engine import SearchEngine
-from loader import load_directory
+from loader import MAX_FILE_BYTES, load_directory, read_document
 from setup_demo_data import create_demo_data
 from snippets import generate_snippet
 
@@ -25,8 +27,47 @@ def _resolve_folder(folder_path: str) -> Path:
     return folder if folder.is_absolute() else PROJECT_DIR / folder
 
 
-def create_app(default_folder: str | Path | None = None) -> Flask:
+def save_upload(file, name, folder):
+    # Allow a plain filename (including spaces and Unicode), never a path.
+    if (not name or name.startswith(".") or name != name.strip() or name.endswith(".")
+            or any(c in '/\\:*?"<>|' or not c.isprintable() for c in name)
+            or PureWindowsPath(name).is_reserved() or len(name.encode("utf-8")) > 240):
+        raise ValueError("Unsafe filename. Rename the file and try again.")
+    if Path(name).suffix.lower() not in {".txt", ".md", ".pdf"}:
+        raise ValueError("Supported files are TXT, Markdown and text-based PDF.")
+    data = file.stream.read(MAX_FILE_BYTES + 1)
+    if len(data) > MAX_FILE_BYTES:
+        raise ValueError("File exceeds 10 MiB.")
+    if Path(name).suffix.lower() != ".pdf" and any(byte < 32 and byte not in (9, 10, 13) for byte in data):
+        raise ValueError("Binary content is not supported as text.")
+    content = read_document(BytesIO(data), name)
+    destination = folder / name
+    try:
+        output = destination.open("xb")  # Exclusive creation also rejects an existing symlink.
+    except FileExistsError:
+        raise ValueError("A file with this name already exists.") from None
+    try:
+        with output:
+            output.write(data)
+    except OSError:
+        destination.unlink(missing_ok=True)
+        raise
+    return content
+
+
+def create_app(default_folder: str | Path | None = None, upload_dir=None) -> Flask:
     app = Flask(__name__)
+    app.config.update(MAX_CONTENT_LENGTH=32 * 1024 * 1024, MAX_FORM_PARTS=20)
+    uploads = Path(upload_dir) if upload_dir is not None else PROJECT_DIR / "uploaded_notes"
+    uploads = uploads.parent.resolve() / uploads.name
+    index_lock = Lock()  # Index changes from two tabs must finish one at a time.
+
+    def uploads_folder():
+        if uploads.is_symlink() or uploads.resolve() != uploads.absolute():
+            raise ValueError("The upload folder must be a local directory, not a link.")
+        uploads.mkdir(exist_ok=True)
+        return uploads
+
     if default_folder is None:
         folder = PROJECT_DIR / "sample_notes"
         if not folder.exists():
@@ -56,37 +97,67 @@ def create_app(default_folder: str | Path | None = None) -> Flask:
             },
         )
 
+    def activate(collection, path, started):
+        nonlocal state
+        engine = SearchEngine(collection["documents"])
+        revision = uuid4().hex
+        state = {"engine": engine, "revision": revision, "skipped": collection["skipped"],
+                 "folder_path": path}
+        return {"indexed_count": len(engine.documents), "revision": revision,
+                "skipped": collection["skipped"], "folder_path": path,
+                "elapsed_ms": round((perf_counter() - started) * 1000, 2)}
+
+    @app.errorhandler(413)
+    def request_too_large(error):
+        return jsonify(error="Upload limit exceeded. Use at most 10 files and 32 MiB per request."), 413
+
     @app.post("/api/index")
     def index_folder():
-        nonlocal state
         payload = request.get_json(silent=True)
-        folder_path = payload.get("folder_path") if isinstance(payload, dict) else None
-        if not isinstance(folder_path, str) or not folder_path.strip():
-            return jsonify({"error": "Provide a non-empty folder_path."}), 400
-
+        path = payload.get("folder_path") if isinstance(payload, dict) else None
+        if not isinstance(path, str) or not path.strip():
+            return jsonify(error="Provide a non-empty folder_path."), 400
         started = perf_counter()
-        try:
-            loaded_folder = load_directory(str(_resolve_folder(folder_path)))
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
+        with index_lock:
+            try:
+                folder = uploads_folder() if path == "./uploaded_notes" else _resolve_folder(path)
+                return jsonify(activate(load_directory(str(folder)), path, started))
+            except (ValueError, OSError) as exc:
+                return jsonify(error=str(exc)), 400
 
-        # Build the replacement completely before switching the active index.
-        next_engine = SearchEngine(loaded_folder["documents"])
-        replacement = {
-            "revision": uuid4().hex,
-            "engine": next_engine,
-            "skipped": loaded_folder["skipped"],
-            "folder_path": folder_path,
-        }
-        state = replacement
-        return jsonify(
-            {
-                "indexed_count": len(next_engine.documents),
-                "revision": replacement["revision"],
-                "skipped": loaded_folder["skipped"],
-                "elapsed_ms": round((perf_counter() - started) * 1000, 2),
-            }
-        )
+    @app.post("/api/upload")
+    def upload():
+        # A local browser should submit files only from Folio's own page.
+        origin = request.headers.get("Origin")
+        if origin and origin != request.host_url.rstrip("/"):
+            return jsonify(error="Open Folio to upload notes."), 403
+        files = request.files.getlist("files")
+        if not 1 <= len(files) <= 10 or len(list(request.files.items(multi=True))) != len(files):
+            return jsonify(error="Select between 1 and 10 files using the files field."), 400
+        started = perf_counter()
+        added = []
+        rejected = []
+        with index_lock:
+            try:
+                folder = uploads_folder()
+                collection = load_directory(str(folder))
+                for file in files:
+                    name = file.filename or ""
+                    try:
+                        content = save_upload(file, name, folder)
+                    except (ValueError, OSError) as exc:
+                        rejected.append({"filename": name, "reason": str(exc)})
+                        continue
+                    added.append(name)
+                    collection["documents"].append({"filename": name, "content": content})
+                if not added:
+                    return jsonify(added=[], rejected=rejected)
+                result = activate(collection, "./uploaded_notes", started)
+            except (ValueError, OSError) as exc:
+                for name in added:
+                    (folder / name).unlink(missing_ok=True)
+                return jsonify(error=str(exc)), 400
+        return jsonify(**result, added=added, rejected=rejected)
 
     @app.get("/api/search")
     def search():

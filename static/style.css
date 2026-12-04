@@ -299,3 +299,18 @@ dialog::backdrop { background: var(--backdrop); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.upload-intro { margin: 0 0 14px; }
+.drop-area { padding: 18px; border: 1px dashed var(--strong-line); border-radius: var(--radius); text-align: center; background: var(--paper); }
+.drop-area p { margin: 0 0 10px; }
+.upload-list { list-style: none; padding: 0; font-size: .84rem; overflow-wrap: anywhere; }
+.upload-list li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+#selected-notes li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+#upload-status { font-size: .86rem; color: var(--accent); }
+.collection-options { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 15px; }
+@media (max-width: 475px) {
+  .brand-description { display: none; }
+  .header-inner { padding-inline: 10px; gap: 6px; flex-wrap: wrap; }
+  .settings-toggle .icon { display: none; }
+  .header-actions { gap: 4px; }
+}
