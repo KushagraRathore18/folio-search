@@ -6,6 +6,7 @@ const copyButton = byId('copy-button');
 const reader = byId('reader-dialog');
 const indexDialog = byId('index-dialog');
 const initialIndex = JSON.parse(byId('initial-index').textContent);
+const online = initialIndex.collection !== undefined;
 const state = {rawContent: null, indexedCount: initialIndex.indexed_count};
 let searchTimer;
 let searchRequest;
@@ -97,15 +98,21 @@ byId('theme-toggle').addEventListener('click', () => {
   try { localStorage.setItem('folio-theme', theme); } catch {}
 });
 
-function renderIndex({indexed_count, skipped, folder_path, elapsed_ms}) {
+function renderIndex({indexed_count, skipped, folder_path, elapsed_ms, collection}) {
   state.indexedCount = indexed_count;
   const count = indexed_count + (indexed_count === 1 ? ' document indexed' : ' documents indexed');
   byId('index-summary').textContent = count;
   byId('index-dot').classList.toggle('is-ready', indexed_count > 0);
   byId('empty-index').hidden = indexed_count > 0;
-  if (!indexDialog) return;
-  byId('index-folder').textContent = folder_path;
   byId('settings-count').textContent = count;
+  if (online) {
+    byId('settings-folder').textContent = collection === 'uploads' ? 'My uploaded notes' : 'Sample notes';
+    for (const button of document.querySelectorAll('[data-collection]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.collection === collection));
+    }
+    return;
+  }
+  byId('index-folder').textContent = folder_path;
   byId('settings-folder').textContent = folder_path;
   byId('skipped-heading').textContent = 'Skipped files (' + skipped.length + ')';
   byId('index-time').textContent = elapsed_ms === undefined ? '' : 'Index updated.';
@@ -242,11 +249,12 @@ async function runSearch() {
   try {
     const data = await getJson('/api/search?q=' + encodeURIComponent(query), {signal: controller.signal});
     if (controller.signal.aborted) return;
+    if (online) renderIndex(data.index);
     const feedback = {
       empty_query: ['Enter a word or phrase to search.', 'Include at least one letter or number.'],
       stop_words_only: ['Try searching for a more specific word or topic.'],
       no_matches: state.indexedCount === 0
-        ? ['No documents indexed.', indexDialog ? 'Choose a folder in Settings to get started.' : 'The sample notes are unavailable.']
+        ? ['No documents indexed.', online ? 'Add notes or switch to Sample notes.' : 'Choose a folder in Settings to get started.']
         : ['No matching documents.', data.suggestion ? '' : 'Try a different word or check your spelling.'],
       ok: [data.count + (data.count === 1 ? ' matching document' : ' matching documents')],
     }[data.status];
@@ -390,7 +398,7 @@ byId('refresh-results').addEventListener('click', async (event) => {
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
       const current = JSON.parse(page.getElementById('initial-index').textContent);
       renderIndex(current);
-      if (indexDialog) byId('folder-path').value = current.folder_path;
+      if (!online) byId('folder-path').value = current.folder_path;
     }
   } catch {
     // Search reports connection failures in the main view.
@@ -721,7 +729,7 @@ showRecentSearches();
 
 function switchCollection(data) {
   cancelSearch();
-  byId('folder-path').value = data.folder_path;
+  if (!online) byId('folder-path').value = data.folder_path;
   renderIndex(data);
   showResults([], '', '');
   if (queryInput.value.trim()) runSearch();
@@ -732,6 +740,32 @@ for (const button of document.querySelectorAll('[data-folder]')) {
     if (byId('index-button').disabled) return;
     byId('folder-path').value = button.dataset.folder;
     byId('index-form').requestSubmit();
+  });
+}
+
+const onlineButtons = document.querySelectorAll('[data-collection], #clear-online-notes');
+for (const button of onlineButtons) {
+  button.addEventListener('click', async () => {
+    const clearNotes = button.id === 'clear-online-notes';
+    const error = byId('index-error');
+    const status = byId('index-time');
+    error.hidden = true;
+    status.textContent = '';
+    for (const control of onlineButtons) control.disabled = true;
+    try {
+      const data = await getJson(clearNotes ? '/api/clear' : '/api/index', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(clearNotes ? {} : {collection: button.dataset.collection}),
+      });
+      switchCollection(data);
+      status.textContent = clearNotes ? 'Your online notes were cleared.' : 'Collection switched.';
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+    } finally {
+      for (const control of onlineButtons) control.disabled = false;
+    }
   });
 }
 
@@ -770,8 +804,8 @@ function selectFiles(files) {
   for (const file of files) {
     let reason = '';
     if (!/\.(txt|md|pdf)$/i.test(file.name)) reason = 'Choose TXT, Markdown or a text-based PDF.';
-    else if (file.size > 10 * 1024 * 1024) reason = 'File exceeds 10 MiB.';
-    else if (selectedNotes.length >= 10) reason = 'Select at most 10 notes at once.';
+    else if (file.size > (online ? 2 : 10) * 1024 * 1024) reason = online ? 'File exceeds 2 MiB.' : 'File exceeds 10 MiB.';
+    else if (selectedNotes.length >= (online ? 4 : 10)) reason = online ? 'Select at most 4 notes at once.' : 'Select at most 10 notes at once.';
     else if (selectedNotes.some(note => note.name === file.name)) reason = 'Already selected.';
     if (reason) report.append(element('li', '', file.name + ' — ' + reason));
     else selectedNotes.push(file);

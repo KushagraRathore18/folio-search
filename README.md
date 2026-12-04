@@ -2,7 +2,7 @@
 
 [Open the live demo](https://folio-search.onrender.com/)
 
-Folio v1.2.1 searches local notes and text-based PDFs. When you remember a phrase but forget the filename, enter what you remember to see ranked excerpts, open the full note, and find out why it matched.
+Folio v1.3.0 searches local notes and text-based PDFs. When you remember a phrase but forget the filename, enter what you remember to see ranked excerpts, open the full note, and find out why it matched.
 
 ![Folio homepage](docs/homepage.jpg)
 
@@ -33,9 +33,13 @@ Open [Folio on port 5001](http://127.0.0.1:5001/). Stop the server with Ctrl+C. 
 
 ## Online demo
 
-Set `FOLIO_DEMO_MODE=1` to serve a read-only demo with the eight bundled teaching notes in `sample_notes/`. The public interface shows **Online demo** and omits **Add notes** and **Settings**. Both uploads and folder changes return HTTP 403, including requests sent directly to the API. Search, relevance explanations, spelling suggestions, stop words, highlighting and Find Within Document work with the sample collection. The separate files under `demo_notes/` are examples for trying local uploads.
+Set `FOLIO_DEMO_MODE=1` to run the hosted version. Visitors begin with the eight bundled teaching notes. Use **Add notes** to upload UTF-8 TXT, Markdown, or a text-based PDF, then search the new collection. In **Settings**, switch between **Sample notes** and **My uploaded notes**, or use **Clear my notes** to remove your uploads immediately. Hosted folder paths are unavailable. Keep sensitive documents in local mode.
 
-For local use, leave the variable unset or set it to `0`. Keep personal documents outside this repository or in the ignored `uploaded_notes/` folder. For a quick hosted-mode preview on macOS or Linux, start the app with `FOLIO_DEMO_MODE=1 python -m flask --app app run --port 5001`. In PowerShell, set `$env:FOLIO_DEMO_MODE = "1"` before starting Flask. Restart the server after changing modes.
+The browser sends a signed cookie with a random visitor key. Flask verifies the cookie and uses the key to find that visitor’s collection in memory. The cookie contains no documents. Search and document requests use only the collection selected in that browser session. Tabs in the same browser profile share the same session. The server rejects writes from a different website origin.
+
+Online notes expire after **20 minutes of inactivity**, when you clear them, or when the server restarts. Expired collections are removed on the next request that checks the index. The hosted server retains extracted text and its index in memory. It does not keep an uploaded original in a persistent folder. Limits are **2 MiB per file**, **4 files and 5 MiB per request**, and **6 notes, 200,000 characters, and 32,000 word tokens per collection**. PDFs have a **50-page** and **120,000 extracted-character** limit. The server allows up to **8 active upload sessions** and a **3-second pause between uploads** per session. A full server can still serve sample searches.
+
+For local use, leave the variable unset or set it to `0`. Local uploads stay on disk under `uploaded_notes/`, and local Settings accepts a folder path. For a hosted preview on macOS or Linux, use `FOLIO_DEMO_MODE=1 python -m flask --app app run --port 5001` on loopback. In PowerShell, set `$env:FOLIO_DEMO_MODE = "1"` before starting Flask. Restart the server after changing modes.
 
 ## Publish to GitHub
 
@@ -57,12 +61,12 @@ For a manual Web Service, use the Python runtime and the same settings:
 | Setting | Value |
 | --- | --- |
 | Build command | `python -m pip install -r requirements-render.txt` |
-| Start command | `gunicorn --workers 1 --no-control-socket --bind "0.0.0.0:$PORT" app:app` |
-| Environment | `FOLIO_DEMO_MODE=1` and `PYTHON_VERSION=3.12.14` |
+| Start command | `gunicorn --workers 1 --no-control-socket --access-logfile /dev/null --bind "0.0.0.0:$PORT" app:app` |
+| Environment | `FOLIO_DEMO_MODE=1`, `PYTHON_VERSION=3.12.14`, and a random `FOLIO_SESSION_SECRET` (the Blueprint generates it) |
 | Health check | `/` |
 | Auto-deploy | Off |
 
-Gunicorn runs Flask with one worker, so requests share one in-memory index. Render supplies `PORT`. After the service starts, open its URL and confirm it shows **Online demo**, then search for `Python search engine` and open a result. Use demo mode for a public instance. [Render Flask deployment guide](https://render.com/docs/deploy-flask) · [Render web service ports](https://render.com/docs/web-services)
+Gunicorn runs Flask with one worker so each visitor’s requests reach the same in-memory collection. Render supplies `PORT`. After the service starts, open its URL and confirm it shows **Online demo**, then search for `Python search engine` and open a result. Use demo mode for a public instance. [Render Flask deployment guide](https://render.com/docs/deploy-flask) · [Render web service ports](https://render.com/docs/web-services)
 
 ## Try it
 
@@ -143,7 +147,7 @@ README.md               Setup, implementation and release measurements
 
 ## Verification and performance
 
-Run `python -m pytest -v` and `python benchmark.py` with the project environment active. On Windows you can use `.\.venv\Scripts\python.exe` in place of `python`. The publication build passed **52 tests with 0 failures** on macOS, covering the original 48 cases and four new hosted-mode cases. The browser checks used a real PDF upload and verified search, automatic scrolling, match navigation, rapid typing and exact clipboard text. See `docs/optimization.md` for the verification details.
+Run `python -m pytest -v` and `python benchmark.py` with the project environment active. On Windows you can use `.\.venv\Scripts\python.exe` in place of `python`. The v1.3.0 build passed **66 tests with 0 failures** on macOS. It covers hosted PDF uploads, visitor isolation, collection switching, expiration, resource limits and local behavior. The browser checks used a real PDF upload and verified search, automatic scrolling, match navigation, rapid typing and exact clipboard text. See `docs/optimization.md` for the verification details.
 
 Three benchmark runs used Python 3.9.6 on macOS 27.0.1 (arm64, Apple M5, 16 GB). Each temporary note contained 120 tokens. Each run timed four queries 100 times per collection and verified the matching filenames and the expected phrase boost. The table gives the median of the three measured index times and the median of the three per-run average query times.
 

@@ -12,28 +12,41 @@ MAX_PDF_PAGES = 200
 MAX_PDF_CHARS = 1_000_000
 
 
-def extract_pdf(stream):
+def extract_pdf(stream, *, hosted=False):
     """Read text in page order. Blank pages contribute no search terms."""
     if stream.read(5) != b"%PDF-":
         raise ValueError("Invalid PDF header.")
     stream.seek(0)
     pages = []
     length = 0
+    page_limit = 50 if hosted else MAX_PDF_PAGES
+    text_limit = 120_000 if hosted else MAX_PDF_CHARS
+    limits = dict(page_tree_maximum_page_entries=4096,
+                  zlib_maximum_output_length=16_000_000,
+                  stream_decoding_work_maximum_length=32_000_000)
+    if hosted:
+        limits.update(page_tree_maximum_page_entries=512,
+                      maximum_declared_stream_length=2_097_152,
+                      array_based_stream_maximum_output_length=4_000_000,
+                      zlib_maximum_output_length=4_000_000,
+                      lzw_maximum_output_length=4_000_000,
+                      run_length_maximum_output_length=4_000_000,
+                      stream_decoding_work_maximum_length=8_000_000,
+                      stream_parsing_work_maximum_count=100_000,
+                      xform_maximum_invocations_per_extraction=100)
     try:
         # Limit large compressed streams and deep page trees during parsing as well.
-        with apply_configuration(page_tree_maximum_page_entries=4096,
-                                 zlib_maximum_output_length=16_000_000,
-                                 stream_decoding_work_maximum_length=32_000_000):
-            reader = PdfReader(stream, strict=True)
+        with apply_configuration(**limits):
+            reader = PdfReader(stream, strict=True, xref_stream_maximum_entries=50_000) if hosted else PdfReader(stream, strict=True)
             if reader.is_encrypted:
                 raise ValueError("Encrypted PDFs are not supported.")
-            if len(reader.pages) > MAX_PDF_PAGES:
-                raise ValueError(f"PDF exceeds the {MAX_PDF_PAGES}-page limit.")
+            if len(reader.pages) > page_limit:
+                raise ValueError(f"PDF exceeds the {page_limit}-page limit.")
             for page in reader.pages:
                 text = (page.extract_text() or "").strip()
                 if text:
                     length += len(text) + (2 if pages else 0)
-                    if length > MAX_PDF_CHARS:
+                    if length > text_limit:
                         raise ValueError("PDF exceeds the extracted-text limit.")
                     pages.append(text)
     except ValueError:
@@ -46,13 +59,13 @@ def extract_pdf(stream):
     return "\n\n".join(pages)
 
 
-def read_document(stream, filename):
+def read_document(stream, filename, *, hosted=False):
     if Path(filename).suffix.lower() == ".pdf":
         stream.seek(0, 2)
         if stream.tell() > MAX_FILE_BYTES:
             raise ValueError("PDF exceeds 10 MiB.")
         stream.seek(0)
-        return extract_pdf(stream)
+        return extract_pdf(stream, hosted=hosted)
     try:
         text = stream.read().decode("utf-8")
     except UnicodeDecodeError as exc:

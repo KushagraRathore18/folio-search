@@ -38,12 +38,10 @@
         <span class="brand-description">local search</span>
       </div>
       <div class="header-actions">
-        {% if not demo_mode %}
         <button id="add-notes" class="button" type="button" aria-haspopup="dialog">+ Add notes</button>
         <button id="index-toggle" class="button settings-toggle" type="button" aria-haspopup="dialog">
           <svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg> Settings
         </button>
-        {% endif %}
         <button id="theme-toggle" class="icon-button theme-toggle" type="button" aria-label="Switch to dark mode">
           <svg class="icon" aria-hidden="true"><use id="theme-symbol" href="#icon-moon"></use></svg>
         </button>
@@ -81,7 +79,7 @@
         <span class="suggestion-pair"><span class="suggestion-dot" aria-hidden="true">·</span><button type="button" data-query="machine learning">Machine learning</button></span>
         <span class="suggestion-pair"><span class="suggestion-dot" aria-hidden="true">·</span><button type="button" data-query="neural network">Neural network</button></span>
       </div>
-      <p id="empty-index" class="empty-index" role="status"{% if initial_index.indexed_count %} hidden{% endif %}>{% if demo_mode %}The sample notes are unavailable.{% else %}No documents indexed. Choose a folder in Settings to get started.{% endif %}</p>
+      <p id="empty-index" class="empty-index" role="status"{% if initial_index.indexed_count %} hidden{% endif %}>{% if demo_mode %}No notes indexed. Add notes or switch to Sample notes.{% else %}No documents indexed. Choose a folder in Settings to get started.{% endif %}</p>
     </section>
 
     <section class="results" aria-label="Search results">
@@ -101,7 +99,6 @@
     <button id="help-toggle" type="button" class="text-button" aria-haspopup="dialog">How search works</button>
   </footer>
 
-  {% if not demo_mode %}
   <dialog id="upload-dialog" class="small-dialog" aria-labelledby="upload-title">
     <div class="dialog-header">
       <h2 id="upload-title">Add notes</h2>
@@ -114,7 +111,12 @@
         <button class="button" type="button" id="browse-notes">Browse files</button>
         <input type="file" id="note-files" accept=".txt,.md,.pdf" multiple hidden>
       </div>
+      {% if demo_mode %}
+      <p class="setting-hint">UTF-8 TXT, Markdown and text-based PDFs. Up to 4 files per upload, 2 MiB per file, and 5 MiB total per upload.</p>
+      <p class="setting-hint">Online notes are temporary. They expire after 20 minutes of inactivity or when the server restarts.</p>
+      {% else %}
       <p class="setting-hint">UTF-8 TXT, Markdown and text-based PDFs. Up to 10 files, 10 MiB each. Scanned and encrypted PDFs cannot be searched.</p>
+      {% endif %}
       <p id="selected-count" class="setting-hint" role="status"></p>
       <ul id="selected-notes" class="upload-list"></ul>
       <button class="button button-primary" type="button" id="upload-submit" disabled>Add &amp; index</button>
@@ -132,6 +134,16 @@
     </div>
     <div class="dialog-body">
       <p class="index-current"><strong id="settings-count"></strong><span id="settings-folder" class="mono"></span></p>
+      {% if demo_mode %}
+      <div class="collection-options" aria-label="Choose a collection">
+        <button type="button" class="button" data-collection="samples">Sample notes</button>
+        <button type="button" class="button" data-collection="uploads">My uploaded notes</button>
+        <button type="button" class="button" id="clear-online-notes">Clear my notes</button>
+      </div>
+      <p class="setting-hint">Online notes are kept in this browser session's temporary collection.</p>
+      <p id="index-error" class="index-error" role="alert" hidden></p>
+      <p id="index-time" class="index-time" role="status"></p>
+      {% else %}
       <form id="index-form" class="folder-form">
         <div class="collection-options" aria-label="Choose a collection">
           <button type="button" class="button" data-folder="./sample_notes">Sample notes</button>
@@ -150,10 +162,10 @@
         <summary><span id="skipped-heading">Skipped files</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
         <ul id="skipped-list"></ul>
       </details>
+      {% endif %}
     </div>
   </dialog>
 
-  {% endif %}
   <dialog id="help-dialog" class="small-dialog" aria-labelledby="help-title">
     <div class="dialog-header">
       <h2 id="help-title">How search works</h2>
