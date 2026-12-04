@@ -408,6 +408,7 @@ const readerQuery = byId('reader-query');
 const readerScroll = byId('reader-scroll');
 let readerMatches = [];
 let activeMatch = -1;
+let readerFindTimer;
 
 function showReaderMatch(index) {
   for (const mark of readerMatches[activeMatch] || []) mark.classList.remove('active-match');
@@ -427,6 +428,8 @@ function showReaderMatch(index) {
 }
 
 function findInReader() {
+  clearTimeout(readerFindTimer);
+  readerFindTimer = undefined;
   for (const mark of documentContent.querySelectorAll('mark')) mark.replaceWith(...mark.childNodes);
   documentContent.normalize();
   readerMatches = [];
@@ -457,6 +460,11 @@ function highlightReaderBlock(block, pattern) {
   for (const node of nodes) {
     const text = node.data;
     const end = offset + text.length;
+    // Skip empty or unmatched text nodes without allocating DOM fragments.
+    if (!text.length || hitIndex >= hits.length || hits[hitIndex].index >= end) {
+      offset = end;
+      continue;
+    }
     const parts = document.createDocumentFragment();
     let cursor = 0;
     while (hitIndex < hits.length && hits[hitIndex].index < end) {
@@ -480,9 +488,23 @@ function highlightReaderBlock(block, pattern) {
   for (const group of groups) readerMatches.push(group);
 }
 
-readerQuery.addEventListener('input', findInReader);
-byId('reader-prev').addEventListener('click', () => showReaderMatch(activeMatch - 1));
-byId('reader-next').addEventListener('click', () => showReaderMatch(activeMatch + 1));
+function queueReaderFind(event) {
+  clearTimeout(readerFindTimer);
+  readerFindTimer = undefined;
+  // Wait for a short pause in typing before rebuilding the document highlights.
+  if (!event.isComposing) readerFindTimer = setTimeout(findInReader, 120);
+}
+
+function navigateReaderMatch(direction) {
+  // Navigation must use the latest query, even during the debounce delay.
+  if (readerFindTimer !== undefined) findInReader();
+  showReaderMatch(activeMatch + direction);
+}
+
+readerQuery.addEventListener('input', queueReaderFind);
+readerQuery.addEventListener('compositionend', queueReaderFind);
+byId('reader-prev').addEventListener('click', () => navigateReaderMatch(-1));
+byId('reader-next').addEventListener('click', () => navigateReaderMatch(1));
 byId('reader-clear').addEventListener('click', () => {
   readerQuery.value = '';
   findInReader();
@@ -496,18 +518,25 @@ reader.addEventListener('keydown', event => {
     readerQuery.select();
   } else if (event.target === readerQuery && event.key === 'Enter') {
     event.preventDefault();
-    showReaderMatch(activeMatch + (event.shiftKey ? -1 : 1));
+    navigateReaderMatch(event.shiftKey ? -1 : 1);
   }
 });
 
 reader.addEventListener('close', () => {
   if (reader.open) return;
+  clearTimeout(readerFindTimer);
+  readerFindTimer = undefined;
+  readerMatches = [];
+  activeMatch = -1;
+  documentContent.replaceChildren();
   readerRequest?.abort();
   state.rawContent = null;
   resetCopy();
 });
 
 async function openNote(filename, matchedTerms, revision, query) {
+  clearTimeout(readerFindTimer);
+  readerFindTimer = undefined;
   readerRequest?.abort();
   const controller = new AbortController();
   readerRequest = controller;
@@ -566,14 +595,20 @@ copyButton.addEventListener('click', async () => {
 const words = /[\p{L}\p{N}_]+/gu;
 
 function appendHighlighted(parent, text, terms) {
+  if (!text) return;
+  if (!terms.size) {
+    parent.append(text);
+    return;
+  }
   let start = 0;
   const chunks = document.createDocumentFragment();
   for (const match of text.matchAll(words)) {
     if (!terms.has(match[0].toLowerCase())) continue;
-    chunks.append(text.slice(start, match.index), element('mark', '', match[0]));
+    if (match.index > start) chunks.append(text.slice(start, match.index));
+    chunks.append(element('mark', '', match[0]));
     start = match.index + match[0].length;
   }
-  chunks.append(text.slice(start));
+  if (start < text.length) chunks.append(text.slice(start));
   parent.append(chunks);
 }
 

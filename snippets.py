@@ -2,6 +2,7 @@
 
 import html
 import re
+from functools import lru_cache
 
 
 from engine import TOKEN_PATTERN, searchable_terms
@@ -26,23 +27,30 @@ def _snap_end(text: str, position: int) -> int:
     return position
 
 
+@lru_cache(maxsize=64)
+def _query_patterns(query: str):
+    """Reuse the same compiled patterns for every result of a search."""
+    query_terms = TOKEN_PATTERN.findall(query.lower())
+    terms = [re.escape(term) for term in searchable_terms(query_terms)]
+    patterns = []
+    phrase = None
+    # A full phrase can include stop words. Standalone highlights use scoring words.
+    if terms and len(query_terms) > 1:
+        phrase_pattern = r"\b" + r"\W+".join(re.escape(term) for term in query_terms) + r"\b"
+        phrase = re.compile(phrase_pattern, re.IGNORECASE)
+        patterns.append(phrase_pattern)
+    if terms:
+        patterns.append(r"\b(?:" + "|".join(dict.fromkeys(terms)) + r")\b")
+    highlights = re.compile("|".join(patterns), re.IGNORECASE) if patterns else None
+    return phrase, highlights
+
+
 def generate_snippet(
     raw_text: str, query: str, window_before: int = 80, window_after: int = 120
 ) -> str:
     """Return escaped HTML with only query words or the phrase marked."""
-    query_terms = TOKEN_PATTERN.findall((query or "").lower())
-    terms = [re.escape(term) for term in searchable_terms(query_terms)]
-    patterns = []
-    first_match = None
-    # A full phrase can include stop words. Standalone highlights use scoring words.
-    if terms and len(query_terms) > 1:
-        phrase = r"\b" + r"\W+".join(re.escape(term) for term in query_terms) + r"\b"
-        first_match = re.search(phrase, raw_text, re.IGNORECASE)
-        patterns.append(phrase)
-
-    if terms:
-        patterns.append(r"\b(?:" + "|".join(dict.fromkeys(terms)) + r")\b")
-    highlights = re.compile("|".join(patterns), re.IGNORECASE) if patterns else None
+    phrase, highlights = _query_patterns(query or "")
+    first_match = phrase.search(raw_text) if phrase else None
     if first_match is None and highlights:
         first_match = highlights.search(raw_text)
 
@@ -55,12 +63,11 @@ def generate_snippet(
 
     excerpt = raw_text[start:end]
     # Pick spans in plain text, then escape every fragment before adding markup.
-    fragments = []
+    parts = []
     cursor = 0
     for match in highlights.finditer(excerpt) if highlights else ():
-        fragments.append((html.escape(excerpt[cursor:match.start()]), False))
-        fragments.append((html.escape(match.group()), True))
+        parts.append(html.escape(excerpt[cursor:match.start()]))
+        parts.append(f"<mark>{html.escape(match.group())}</mark>")
         cursor = match.end()
-    fragments.append((html.escape(excerpt[cursor:]), False))
-    parts = [f"<mark>{value}</mark>" if marked else value for value, marked in fragments]
+    parts.append(html.escape(excerpt[cursor:]))
     return ("..." if start else "") + "".join(parts) + ("..." if end < len(raw_text) else "")

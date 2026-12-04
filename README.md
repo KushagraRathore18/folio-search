@@ -1,6 +1,6 @@
 # Folio — Mini Search Engine
 
-Folio v1.2 searches local notes and text-based PDFs. When you remember a phrase but forget the filename, enter what you remember to see ranked excerpts, open the full note, and find out why it matched.
+Folio v1.2.1 searches local notes and text-based PDFs. When you remember a phrase but forget the filename, enter what you remember to see ranked excerpts, open the full note, and find out why it matched.
 
 ![Folio homepage](docs/homepage.jpg)
 
@@ -105,7 +105,7 @@ README.md               Setup, implementation and release measurements
 
 ## Verification and performance
 
-Run `python -m pytest -v` and `python benchmark.py` with the project environment active. On Windows you can use `.\.venv\Scripts\python.exe` in place of `python`. The release suite passed **46 tests with 0 failures** on macOS. Browser checks covered the reader, raw-text copy, case-insensitive keyword search, rankings, spelling, history, stale results, settings, themes and narrow-screen layout.
+Run `python -m pytest -v` and `python benchmark.py` with the project environment active. On Windows you can use `.\.venv\Scripts\python.exe` in place of `python`. The v1.2.1 release suite passed **48 tests with 0 failures** on macOS, including two new snippet regression tests. The browser checks used a real PDF upload and verified search, automatic scrolling, match navigation, rapid typing and exact clipboard text. See `docs/optimization.md` for the verification details.
 
 Three benchmark runs used Python 3.9.6 on macOS 27.0.1 (arm64, Apple M5, 16 GB). Each temporary note contained 120 tokens. Each run timed four queries 100 times per collection and verified the matching filenames and the expected phrase boost. The table gives the median of the three measured index times and the median of the three per-run average query times.
 
