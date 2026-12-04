@@ -8,6 +8,7 @@
 6. **Read a note.** Search `machine learning`, press ↓ and Enter. Show the highlighted note, click **Copy text**, and press Esc. Clear the input to show recent submitted searches.
 7. **Upload unseen notes.** Select **+ Add notes**. Browse or drop the three files in `demo_notes/` and choose **Add & index**. On a fresh installation, the status reports three additions. Use a new filename for repeat demonstrations because existing names are skipped.
 8. **Search your own collection.** Try `hygrometer`, `spectroscope`, then `diffraction grating`. Expand **Why this result?** on the PDF and open the reader. The phrase is on page two. **Copy text** includes both pages.
+   Try **Ctrl+F** or **⌘F**, type `spectrum`, and use Enter and Shift+Enter to move through the matches. Watch the counter wrap and the amber highlight move while the page behind the reader stays still.
 9. **Show a rejected file.** Select `sample_notes/corrupted_binary.txt` and submit. Read the reason. Search for `parallax` to show the earlier upload is still available.
 10. **Switch collections.** In Settings, choose **Sample notes** and then **My uploaded notes**. Uploaded originals survive a restart. End on **Sample notes** and clear the query.
 

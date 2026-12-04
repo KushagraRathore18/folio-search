@@ -184,6 +184,14 @@
         </button>
       </div>
     </div>
+    <div id="reader-find" class="reader-find" role="search" aria-label="Find within document" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+      <input id="reader-query" type="text" aria-label="Find in document" placeholder="Find in document" autocomplete="off">
+      <span id="reader-match-count" role="status"></span>
+      <button id="reader-prev" class="icon-button" type="button" aria-label="Previous match">↑</button>
+      <button id="reader-next" class="icon-button" type="button" aria-label="Next match">↓</button>
+      <button id="reader-clear" class="icon-button" type="button" aria-label="Clear document search">×</button>
+    </div>
     <div id="reader-scroll" class="reader-scroll" tabindex="0" aria-label="Document content">
       <div id="reader-empty" class="reader-message">
         <div role="status"><strong id="reader-empty-title"></strong><p id="reader-empty-description"></p></div>

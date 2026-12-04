@@ -204,7 +204,7 @@ function showResults(results, query, message, revision, detail) {
     row.addEventListener('click', () => {
       if (queryInput.value === query) {
         const matchedTerms = Object.keys(result.explanation.term_frequencies);
-        openNote(result.filename, matchedTerms, revision);
+        openNote(result.filename, matchedTerms, revision, query);
       }
     });
     item.append(row, resultExplanation(result));
@@ -404,6 +404,102 @@ byId('refresh-results').addEventListener('click', async (event) => {
   }
 });
 
+const readerQuery = byId('reader-query');
+const readerScroll = byId('reader-scroll');
+let readerMatches = [];
+let activeMatch = -1;
+
+function showReaderMatch(index) {
+  for (const mark of readerMatches[activeMatch] || []) mark.classList.remove('active-match');
+  const count = readerMatches.length;
+  activeMatch = count ? (index + count) % count : -1;
+  byId('reader-match-count').textContent = count ? (activeMatch + 1) + ' of ' + count
+    : readerQuery.value ? 'No matches' : '';
+  byId('reader-prev').disabled = count === 0;
+  byId('reader-next').disabled = count === 0;
+  byId('reader-clear').hidden = readerQuery.value === '';
+  if (!count) return;
+  for (const mark of readerMatches[activeMatch]) mark.classList.add('active-match');
+  const first = readerMatches[activeMatch][0];
+  // Move only the drawer's scrolling area, with some context above the match.
+  readerScroll.scrollTop += first.getBoundingClientRect().top
+    - readerScroll.getBoundingClientRect().top - readerScroll.clientHeight / 4;
+}
+
+function findInReader() {
+  for (const mark of documentContent.querySelectorAll('mark')) mark.replaceWith(...mark.childNodes);
+  documentContent.normalize();
+  readerMatches = [];
+  activeMatch = -1;
+  const query = readerQuery.value;
+  if (query) {
+    // Escape punctuation so the user's query is treated as ordinary text.
+    const literal = query.replace(/[.*+?^\x24{}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(literal, 'giu');
+    for (const block of documentContent.querySelectorAll('.plain-text, h3, h4, h5, h6, p, li, pre, blockquote')) {
+      highlightReaderBlock(block, pattern);
+    }
+  }
+  showReaderMatch(0);
+}
+
+function highlightReaderBlock(block, pattern) {
+  const hits = [...block.textContent.matchAll(pattern)];
+  if (!hits.length) return;
+
+  // A phrase can span inline Markdown. All of its highlighted pieces count as one match.
+  const groups = hits.map(() => []);
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  let offset = 0;
+  let hitIndex = 0;
+  for (const node of nodes) {
+    const text = node.data;
+    const end = offset + text.length;
+    const parts = document.createDocumentFragment();
+    let cursor = 0;
+    while (hitIndex < hits.length && hits[hitIndex].index < end) {
+      const hit = hits[hitIndex];
+      const hitEnd = hit.index + hit[0].length;
+      const start = Math.max(0, hit.index - offset);
+      const stop = Math.min(text.length, hitEnd - offset);
+      const mark = element('mark', '', text.slice(start, stop));
+      parts.append(text.slice(cursor, start), mark);
+      groups[hitIndex].push(mark);
+      cursor = stop;
+      if (hitEnd > end) break;
+      hitIndex++;
+    }
+    if (parts.childNodes.length) {
+      parts.append(text.slice(cursor));
+      node.replaceWith(parts);
+    }
+    offset = end;
+  }
+  for (const group of groups) readerMatches.push(group);
+}
+
+readerQuery.addEventListener('input', findInReader);
+byId('reader-prev').addEventListener('click', () => showReaderMatch(activeMatch - 1));
+byId('reader-next').addEventListener('click', () => showReaderMatch(activeMatch + 1));
+byId('reader-clear').addEventListener('click', () => {
+  readerQuery.value = '';
+  findInReader();
+  readerQuery.focus();
+});
+reader.addEventListener('keydown', event => {
+  if (byId('reader-find').hidden || event.isComposing) return;
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
+    event.preventDefault();
+    readerQuery.focus();
+    readerQuery.select();
+  } else if (event.target === readerQuery && event.key === 'Enter') {
+    event.preventDefault();
+    showReaderMatch(activeMatch + (event.shiftKey ? -1 : 1));
+  }
+});
+
 reader.addEventListener('close', () => {
   if (reader.open) return;
   readerRequest?.abort();
@@ -411,12 +507,15 @@ reader.addEventListener('close', () => {
   resetCopy();
 });
 
-async function openNote(filename, matchedTerms, revision) {
+async function openNote(filename, matchedTerms, revision, query) {
   readerRequest?.abort();
   const controller = new AbortController();
   readerRequest = controller;
   state.rawContent = null;
   resetCopy();
+  byId('reader-find').hidden = true;
+  readerMatches = [];
+  activeMatch = -1;
   byId('reader-file').textContent = filename;
   const type = fileType(filename);
   byId('reader-type').textContent = type === '.pdf' ? '.pdf · Extracted PDF text' : type;
@@ -429,6 +528,11 @@ async function openNote(filename, matchedTerms, revision) {
     const {content} = await getJson('/api/document?' + params, {signal: controller.signal});
     if (controller.signal.aborted || !reader.open) return;
     paintDocument(content, filename, matchedTerms);
+    readerQuery.value = query;
+    byId('reader-find').hidden = false;
+    // The original marks reflect the main search's meaningful terms.
+    readerMatches = [...documentContent.querySelectorAll('mark')].map(mark => [mark]);
+    showReaderMatch(0);
     state.rawContent = content;
     resetCopy();
   } catch (error) {

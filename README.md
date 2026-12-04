@@ -1,6 +1,6 @@
 # Folio — Mini Search Engine
 
-Folio v1.1 searches local notes and text-based PDFs. When you remember a phrase but forget the filename, enter what you remember to see ranked excerpts, open the full note, and find out why it matched.
+Folio v1.2 searches local notes and text-based PDFs. When you remember a phrase but forget the filename, enter what you remember to see ranked excerpts, open the full note, and find out why it matched.
 
 ![Folio homepage](docs/homepage.jpg)
 
@@ -38,6 +38,14 @@ Open [Folio on port 5001](http://127.0.0.1:5001/). Stop the server with Ctrl+C. 
 - Open **Settings** to select a folder, re-index after editing files, or see skipped filenames and reasons. Relative paths start at the project directory. The interface also works in a single column on narrow screens.
 
 ![Search results with the ranking explanation open](docs/ranking.jpg)
+
+## Find within a document
+
+Open a result to jump to its first highlighted term. The reader toolbar shows the original search and the current match number. The active match is amber. Use **↑** and **↓** to move between matches, with wraparound at either end.
+
+Press **Ctrl+F** or **⌘F** inside the reader to select its Find field. Press **Enter** for the next match, **Shift+Enter** for the previous match, and **Esc** to close the reader. Use **×** in the toolbar to clear all reader highlights.
+
+The initial highlights follow the main search's meaningful terms. Editing the Find field looks for the exact letters and punctuation you type, ignoring case. You can search common words or parts of words without changing the main search. Find works on displayed TXT, Markdown and extracted PDF text. In Markdown a phrase can span inline formatting within a block. In extracted PDFs some lines may be split where the original layout placed a break.
 
 ## Add your own notes
 
