@@ -1,5 +1,7 @@
 # Folio — Mini Search Engine
 
+[Open the live demo](https://folio-search.onrender.com/)
+
 Folio v1.2.1 searches local notes and text-based PDFs. When you remember a phrase but forget the filename, enter what you remember to see ranked excerpts, open the full note, and find out why it matched.
 
 ![Folio homepage](docs/homepage.jpg)
