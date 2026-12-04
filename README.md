@@ -6,7 +6,7 @@ Folio v1.2.1 searches local notes and text-based PDFs. When you remember a phras
 
 ## Install and run
 
-Extract the ZIP and open a terminal in the folder containing `app.py`. You need Python 3.9 or newer with venv and pip. The release was tested with Python 3.9.6. Installation needs access to the packages or a local package cache. Once installed, Folio searches locally.
+Extract the ZIP and open a terminal in the folder containing `app.py`. You need Python 3.9 or newer with venv and pip. Local mode was tested with Python 3.9.6 and 3.12.14. Installation needs access to the packages or a local package cache. Once installed, Folio searches locally.
 
 **macOS and Linux**
 
@@ -28,6 +28,39 @@ py -3 -m venv .venv
 ```
 
 Open [Folio on port 5001](http://127.0.0.1:5001/). Stop the server with Ctrl+C. You can also run `python app.py` on the default port 5000. The setup script recreates the named sample files, so keep your own notes in a separate folder. On macOS and Linux it restores the intentional permission error even when an extractor resets file permissions.
+
+## Online demo
+
+Set `FOLIO_DEMO_MODE=1` to serve a read-only demo with the eight bundled teaching notes in `sample_notes/`. The public interface shows **Online demo** and omits **Add notes** and **Settings**. Both uploads and folder changes return HTTP 403, including requests sent directly to the API. Search, relevance explanations, spelling suggestions, stop words, highlighting and Find Within Document work with the sample collection. The separate files under `demo_notes/` are examples for trying local uploads.
+
+For local use, leave the variable unset or set it to `0`. Keep personal documents outside this repository or in the ignored `uploaded_notes/` folder. For a quick hosted-mode preview on macOS or Linux, start the app with `FOLIO_DEMO_MODE=1 python -m flask --app app run --port 5001`. In PowerShell, set `$env:FOLIO_DEMO_MODE = "1"` before starting Flask. Restart the server after changing modes.
+
+## Publish to GitHub
+
+Use the original Git checkout to retain its history. After approving publication, create an empty GitHub repository with your chosen visibility. Leave the GitHub initialization options for README, license and gitignore unchecked. From the checkout, run these commands with your own GitHub owner and repository name. [GitHub's guide to publishing an existing repository](https://docs.github.com/en/migrations/importing-source-code/using-the-command-line-to-import-source-code/adding-locally-hosted-code-to-github)
+
+```sh
+git status --short
+git remote add origin https://github.com/OWNER/REPOSITORY.git
+git remote -v
+git push -u origin main
+```
+
+## Deploy the demo to Render
+
+After approving deployment, choose **New → Blueprint** in Render, connect the GitHub repository, and select `main`. Render reads `render.yaml` from the repository root. Review the **folio-search** web service before applying the Blueprint. The configuration uses a free instance and manual deploys after initial setup. [Render Blueprints guide](https://render.com/docs/infrastructure-as-code)
+
+For a manual Web Service, use the Python runtime and the same settings:
+
+| Setting | Value |
+| --- | --- |
+| Build command | `python -m pip install -r requirements-render.txt` |
+| Start command | `gunicorn --workers 1 --no-control-socket --bind "0.0.0.0:$PORT" app:app` |
+| Environment | `FOLIO_DEMO_MODE=1` and `PYTHON_VERSION=3.12.14` |
+| Health check | `/` |
+| Auto-deploy | Off |
+
+Gunicorn runs Flask with one worker, so requests share one in-memory index. Render supplies `PORT`. After the service starts, open its URL and confirm it shows **Online demo**, then search for `Python search engine` and open a result. Use demo mode for a public instance. [Render Flask deployment guide](https://render.com/docs/deploy-flask) · [Render web service ports](https://render.com/docs/web-services)
 
 ## Try it
 
@@ -77,7 +110,7 @@ The three files in `demo_notes/` are ready to upload. Search for `hygrometer` in
 
 Re-indexing builds a replacement in memory and gives it a new revision ID. A reader request carries the revision from its search. If another tab changes the index, Folio offers to refresh the results. An invalid folder leaves the current index available.
 
-![Extracted PDF text with a highlighted match](docs/reader.jpg)
+![Find Within Document showing the active highlight, match count and navigation controls](docs/reader.jpg)
 
 ## Project structure and stack
 
@@ -91,12 +124,15 @@ snippets.py             Context selection, escaping and highlighting
 setup_demo_data.py       Recreate the sample collection and error fixtures
 benchmark.py            Generate temporary notes and time real engine operations
 requirements.txt        Tested Flask, pypdf and pytest versions
+requirements-render.txt  Hosted dependencies including Gunicorn
+render.yaml             Read-only Render deployment settings
 templates/index.html    Page structure, controls and dialogs
 static/style.css        Themes, layout and typography
 static/workspace.js     Live search, reader, keyboard controls, history and settings
 sample_notes/           Eight demonstration notes and four edge-case fixtures
 demo_notes/             Three educational upload fixtures, including a two-page PDF
 tests/test_upload.py    Upload, PDF, persistence and validation checks
+tests/test_demo_mode.py  Hosted restrictions, sample isolation and local controls
 tests/test_search.py    Engine, loader, snippet and Flask API regression tests
 docs/                   Homepage, ranking and reader screenshots
 DEMO.md                 Short live demonstration checklist
@@ -105,7 +141,7 @@ README.md               Setup, implementation and release measurements
 
 ## Verification and performance
 
-Run `python -m pytest -v` and `python benchmark.py` with the project environment active. On Windows you can use `.\.venv\Scripts\python.exe` in place of `python`. The v1.2.1 release suite passed **48 tests with 0 failures** on macOS, including two new snippet regression tests. The browser checks used a real PDF upload and verified search, automatic scrolling, match navigation, rapid typing and exact clipboard text. See `docs/optimization.md` for the verification details.
+Run `python -m pytest -v` and `python benchmark.py` with the project environment active. On Windows you can use `.\.venv\Scripts\python.exe` in place of `python`. The publication build passed **52 tests with 0 failures** on macOS, covering the original 48 cases and four new hosted-mode cases. The browser checks used a real PDF upload and verified search, automatic scrolling, match navigation, rapid typing and exact clipboard text. See `docs/optimization.md` for the verification details.
 
 Three benchmark runs used Python 3.9.6 on macOS 27.0.1 (arm64, Apple M5, 16 GB). Each temporary note contained 120 tokens. Each run timed four queries 100 times per collection and verified the matching filenames and the expected phrase boost. The table gives the median of the three measured index times and the median of the three per-run average query times.
 
@@ -124,4 +160,8 @@ The table reports in-memory timings on short synthetic notes. Generating files, 
 - Uploads accept .txt, .md and text-based .pdf. For other formats, export the text first. Markdown support includes headings, lists, emphasis, code, quotes and ordinary web links.
 - Search uses exact word tokens. Word forms and synonyms can produce different results. Spelling suggestions depend on the vocabulary in the selected folder. Raw term counts can favor longer notes.
 - The active index lives in memory, covers one folder level and is shared by the tabs using this server. Re-index after file changes. Restarting returns to the sample folder. Run the development server locally.
-- On POSIX systems, the demo normally indexes eight notes and skips four entries. Windows normally indexes the permission fixture too, giving nine indexed and three skipped. The release was exercised on macOS. Windows and Linux commands are provided for those platforms.
+- On POSIX systems, local indexing of the sample folder normally finds eight notes and skips four entries. Windows normally indexes the permission fixture too, giving nine indexed and three skipped. The release was exercised on macOS. Windows and Linux commands are provided for those platforms.
+
+## Development attribution
+
+OpenAI Codex assisted with implementation, testing, and documentation for this student project. Folio's search uses a deterministic inverted index and TF-IDF ranking.

@@ -5,7 +5,6 @@ const documentContent = byId('document-content');
 const copyButton = byId('copy-button');
 const reader = byId('reader-dialog');
 const indexDialog = byId('index-dialog');
-const helpDialog = byId('help-dialog');
 const initialIndex = JSON.parse(byId('initial-index').textContent);
 const state = {rawContent: null, indexedCount: initialIndex.indexed_count};
 let searchTimer;
@@ -102,11 +101,12 @@ function renderIndex({indexed_count, skipped, folder_path, elapsed_ms}) {
   state.indexedCount = indexed_count;
   const count = indexed_count + (indexed_count === 1 ? ' document indexed' : ' documents indexed');
   byId('index-summary').textContent = count;
-  byId('index-folder').textContent = folder_path;
   byId('index-dot').classList.toggle('is-ready', indexed_count > 0);
+  byId('empty-index').hidden = indexed_count > 0;
+  if (!indexDialog) return;
+  byId('index-folder').textContent = folder_path;
   byId('settings-count').textContent = count;
   byId('settings-folder').textContent = folder_path;
-  byId('empty-index').hidden = indexed_count > 0;
   byId('skipped-heading').textContent = 'Skipped files (' + skipped.length + ')';
   byId('index-time').textContent = elapsed_ms === undefined ? '' : 'Index updated.';
   const items = skipped.map(({filename, reason}) => {
@@ -246,7 +246,7 @@ async function runSearch() {
       empty_query: ['Enter a word or phrase to search.', 'Include at least one letter or number.'],
       stop_words_only: ['Try searching for a more specific word or topic.'],
       no_matches: state.indexedCount === 0
-        ? ['No documents indexed.', 'Choose a folder in Settings to get started.']
+        ? ['No documents indexed.', indexDialog ? 'Choose a folder in Settings to get started.' : 'The sample notes are unavailable.']
         : ['No matching documents.', data.suggestion ? '' : 'Try a different word or check your spelling.'],
       ok: [data.count + (data.count === 1 ? ' matching document' : ' matching documents')],
     }[data.status];
@@ -318,7 +318,7 @@ document.addEventListener('keydown', (event) => {
   cards[next].focus();
 });
 
-for (const dialog of [reader, indexDialog, helpDialog, byId('upload-dialog')]) {
+for (const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
   let pressedOutside = false;
   const outside = (event) => {
@@ -332,9 +332,9 @@ for (const dialog of [reader, indexDialog, helpDialog, byId('upload-dialog')]) {
     pressedOutside = false;
   });
 }
-byId('index-toggle').addEventListener('click', () => indexDialog.showModal());
+byId('index-toggle')?.addEventListener('click', () => indexDialog.showModal());
 byId('help-toggle').addEventListener('click', () => helpDialog.showModal());
-byId('index-form').addEventListener('submit', async (event) => {
+byId('index-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = byId('index-button');
   if (button.disabled) return;
@@ -390,7 +390,7 @@ byId('refresh-results').addEventListener('click', async (event) => {
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
       const current = JSON.parse(page.getElementById('initial-index').textContent);
       renderIndex(current);
-      byId('folder-path').value = current.folder_path;
+      if (indexDialog) byId('folder-path').value = current.folder_path;
     }
   } catch {
     // Search reports connection failures in the main view.
@@ -779,7 +779,7 @@ function selectFiles(files) {
   renderSelection();
 }
 
-byId('add-notes').addEventListener('click', () => {
+byId('add-notes')?.addEventListener('click', () => {
   if (!uploading && !selectedNotes.length) {
     byId('upload-status').textContent = '';
     byId('upload-report').replaceChildren();
@@ -787,19 +787,19 @@ byId('add-notes').addEventListener('click', () => {
   renderSelection();
   uploadDialog.showModal();
 });
-byId('browse-notes').addEventListener('click', () => fileInput.click());
-fileInput.addEventListener('change', () => {
+byId('browse-notes')?.addEventListener('click', () => fileInput.click());
+fileInput?.addEventListener('change', () => {
   selectFiles(fileInput.files);
   fileInput.value = '';
 });
 for (const eventName of ['dragover', 'drop']) {
-  dropArea.addEventListener(eventName, event => {
+  dropArea?.addEventListener(eventName, event => {
     event.preventDefault();
     if (eventName === 'drop') selectFiles(event.dataTransfer.files);
   });
 }
 
-byId('upload-submit').addEventListener('click', async () => {
+byId('upload-submit')?.addEventListener('click', async () => {
   if (uploading || !selectedNotes.length) return;
   uploading = true;
   renderSelection();

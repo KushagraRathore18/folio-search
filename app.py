@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+from os import getenv
 from pathlib import Path, PureWindowsPath
 from threading import Lock
 from time import perf_counter
@@ -12,7 +13,7 @@ from flask import Flask, jsonify, render_template, request
 
 from engine import SearchEngine
 from loader import MAX_FILE_BYTES, load_directory, read_document
-from setup_demo_data import create_demo_data
+from setup_demo_data import DEMO_NOTES, create_demo_data
 from snippets import generate_snippet
 
 
@@ -57,6 +58,7 @@ def save_upload(file, name, folder):
 
 def create_app(default_folder: str | Path | None = None, upload_dir=None) -> Flask:
     app = Flask(__name__)
+    demo_mode = getenv("FOLIO_DEMO_MODE", "").strip().lower() in {"1", "true", "yes", "on"}
     app.config.update(MAX_CONTENT_LENGTH=32 * 1024 * 1024, MAX_FORM_PARTS=20)
     uploads = Path(upload_dir) if upload_dir is not None else PROJECT_DIR / "uploaded_notes"
     uploads = uploads.parent.resolve() / uploads.name
@@ -68,7 +70,7 @@ def create_app(default_folder: str | Path | None = None, upload_dir=None) -> Fla
         uploads.mkdir(exist_ok=True)
         return uploads
 
-    if default_folder is None:
+    if demo_mode or default_folder is None:
         folder = PROJECT_DIR / "sample_notes"
         if not folder.exists():
             create_demo_data()
@@ -77,7 +79,8 @@ def create_app(default_folder: str | Path | None = None, upload_dir=None) -> Fla
         folder = _resolve_folder(str(default_folder))
         display_path = str(default_folder)
 
-    loaded = load_directory(str(folder))
+    # The hosted demo reads only the teaching files named in the sample-data script.
+    loaded = load_directory(str(folder), allowed_names=DEMO_NOTES if demo_mode else None)
     state = {
         "revision": uuid4().hex,
         "engine": SearchEngine(loaded["documents"]),
@@ -90,6 +93,7 @@ def create_app(default_folder: str | Path | None = None, upload_dir=None) -> Fla
         active = state
         return render_template(
             "index.html",
+            demo_mode=demo_mode,
             initial_index={
                 "folder_path": active["folder_path"],
                 "indexed_count": len(active["engine"].documents),
@@ -113,6 +117,8 @@ def create_app(default_folder: str | Path | None = None, upload_dir=None) -> Fla
 
     @app.post("/api/index")
     def index_folder():
+        if demo_mode:
+            return jsonify(error="Folder indexing is unavailable in the online demo."), 403
         payload = request.get_json(silent=True)
         path = payload.get("folder_path") if isinstance(payload, dict) else None
         if not isinstance(path, str) or not path.strip():
@@ -127,6 +133,8 @@ def create_app(default_folder: str | Path | None = None, upload_dir=None) -> Fla
 
     @app.post("/api/upload")
     def upload():
+        if demo_mode:
+            return jsonify(error="Uploads are unavailable in the online demo."), 403
         # A local browser should submit files only from Folio's own page.
         origin = request.headers.get("Origin")
         if origin and origin != request.host_url.rstrip("/"):

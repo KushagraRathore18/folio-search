@@ -64,7 +64,7 @@ def read_document(stream, filename):
     return text
 
 
-def load_directory(folder_path: str) -> dict:
+def load_directory(folder_path: str, *, allowed_names=None) -> dict:
     """Return valid documents and skipped entries from *folder_path*.
 
     Only immediate children are indexed. A failed folder validation raises
@@ -85,6 +85,8 @@ def load_directory(folder_path: str) -> dict:
     documents = []
     skipped = []
     for entry in entries:
+        if allowed_names is not None and (entry.name not in allowed_names or entry.is_symlink()):
+            continue
         try:
             target = entry.resolve(strict=True)
             if not target.is_relative_to(folder):
