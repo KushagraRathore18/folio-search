@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Folio — Mini Search Engine</title>
+  <script>
+    try {
+      const savedTheme = localStorage.getItem('folio-theme') ?? localStorage.getItem('notesearch-theme');
+      if (savedTheme === 'dark') document.documentElement.dataset.theme = 'dark';
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script type="module" src="{{ url_for('static', filename='workspace.js') }}"></script>
+</head>
+<body>
+  <svg class="symbol-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-folio" viewBox="0 0 24 24">
+      <path d="M13 20H5.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H12l4.5 4.5V10M12 3.5V8h4.5M8 11h3"/>
+      <circle cx="15.9" cy="15.3" r="3.2"/><path d="m18.2 17.6 2.8 2.8"/>
+    </symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6"/><path d="m15.2 15.2 4.3 4.3"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 6h7m4 0h5M4 12h3m4 0h9M4 18h11m4 0h1M11 4v4M7 10v4m8 2v4"/></symbol>
+    <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20.3 15.2A8.3 8.3 0 0 1 8.8 3.7a8.5 8.5 0 1 0 11.5 11.5Z"/></symbol>
+    <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.7"/><path d="M12 2.8v2m0 14.4v2m9.2-9.2h-2M4.8 12h-2m15.7-6.5-1.4 1.4M6.9 17.1l-1.4 1.4m13 0-1.4-1.4M6.9 6.9 5.5 5.5"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="1.5"/><path d="M15 5V4H5v12h1"/></symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M4.5 12h14m-5-5 5 5-5 5"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m7 9 5 5 5-5"/></symbol>
+  </svg>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-folio"></use></svg></span>
+        <span class="wordmark">folio</span>
+        <span class="brand-description">local search</span>
+      </div>
+      <div class="header-actions">
+        <button id="index-toggle" class="button settings-toggle" type="button" aria-haspopup="dialog">
+          <svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg> Settings
+        </button>
+        <button id="theme-toggle" class="icon-button theme-toggle" type="button" aria-label="Switch to dark mode">
+          <svg class="icon" aria-hidden="true"><use id="theme-symbol" href="#icon-moon"></use></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="workspace" class="column">
+    <section class="search-section" aria-label="Document search">
+      <div class="intro">
+        <h1>Somewhere in<br><em>your notes.</em></h1>
+        <p>Search across your local documents.</p>
+      </div>
+      <form id="search-form" role="search">
+        <label class="sr-only" for="search-query">Search documents</label>
+        <div class="search-field">
+          <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+          <input id="search-query" type="text" name="q" placeholder="Find a word, phrase or topic..." autocomplete="off" spellcheck="false" enterkeyhint="search" aria-keyshortcuts="Control+K Meta+K">
+          <button id="clear-button" class="icon-button clear-button" type="button" aria-label="Clear search" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+          </button>
+          <kbd id="search-key" aria-hidden="true">Ctrl K</kbd>
+        </div>
+        <section id="recent-searches" class="recent-searches" aria-labelledby="recent-title" hidden>
+          <div class="recent-heading">
+            <h2 id="recent-title">Recent searches</h2>
+            <button id="clear-history" class="text-button" type="button">Clear history</button>
+          </div>
+          <ul id="recent-list"></ul>
+        </section>
+      </form>
+      <div id="query-suggestions" class="suggestions" aria-label="Example searches">
+        <span class="suggestions-label">Try</span>
+        <button type="button" data-query="Python search engine">Python search engine</button>
+        <span class="suggestion-pair"><span class="suggestion-dot" aria-hidden="true">·</span><button type="button" data-query="machine learning">Machine learning</button></span>
+        <span class="suggestion-pair"><span class="suggestion-dot" aria-hidden="true">·</span><button type="button" data-query="neural network">Neural network</button></span>
+      </div>
+      <p id="empty-index" class="empty-index" role="status"{% if initial_index.indexed_count %} hidden{% endif %}>No documents indexed. Choose a folder in Settings to get started.</p>
+    </section>
+
+    <section class="results" aria-label="Search results">
+      <div id="search-feedback" class="search-feedback" role="status"></div>
+      <p id="spelling-hint" hidden>Did you mean <button id="corrected-query" type="button" class="text-button"></button>?</p>
+      <ol id="result-list" class="result-list" hidden></ol>
+    </section>
+  </main>
+
+  <footer class="site-footer column">
+    <div class="index-status">
+      <span id="index-dot" class="status-dot{% if initial_index.indexed_count %} is-ready{% endif %}" aria-hidden="true"></span>
+      <span id="index-summary">{{ initial_index.indexed_count }} {{ 'document' if initial_index.indexed_count == 1 else 'documents' }} indexed</span>
+      <span class="footer-divider" aria-hidden="true">·</span>
+      <span id="index-folder" class="mono">{{ initial_index.folder_path }}</span>
+    </div>
+    <button id="help-toggle" type="button" class="text-button" aria-haspopup="dialog">How search works</button>
+  </footer>
+
+  <dialog id="index-dialog" class="small-dialog" aria-labelledby="index-title">
+    <div class="dialog-header">
+      <h2 id="index-title">Index settings</h2>
+      <button class="icon-button" type="button" data-close aria-label="Close settings">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p class="index-current"><strong id="settings-count"></strong><span id="settings-folder" class="mono"></span></p>
+      <form id="index-form" class="folder-form">
+        <label for="folder-path">Notes folder</label>
+        <div class="folder-controls">
+          <input id="folder-path" name="folder_path" value="{{ initial_index.folder_path }}" aria-describedby="format-hint" autocomplete="off" spellcheck="false" required>
+          <button id="index-button" class="button button-primary" type="submit">Re-index</button>
+        </div>
+        <p class="setting-hint" id="format-hint">UTF-8 text, with basic Markdown rendering for <code>.md</code> files.</p>
+        <p id="index-error" class="index-error" role="alert" hidden></p>
+        <p id="index-time" class="index-time" role="status"></p>
+      </form>
+      <details class="index-details">
+        <summary><span id="skipped-heading">Skipped files</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+        <ul id="skipped-list"></ul>
+      </details>
+    </div>
+  </dialog>
+
+  <dialog id="help-dialog" class="small-dialog" aria-labelledby="help-title">
+    <div class="dialog-header">
+      <h2 id="help-title">How search works</h2>
+      <button class="icon-button" type="button" data-close aria-label="Close search explanation">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+      </button>
+    </div>
+    <div class="dialog-body help-content">
+      <p>Folio uses keyword retrieval. It returns matching documents without semantic search or generated answers.</p>
+      <ol>
+        <li>Read eligible UTF-8 files and split their text into lowercase word tokens.</li>
+        <li>Build an inverted index that records which files contain each word, how often it appears, and its token positions.</li>
+        <li>Ignore common words such as “the” and “of” when finding and scoring matches. For each remaining match, multiply the word count in the document by its count in the query and its rarity across the collection, then add those contributions. The rarity weight is <code>1 + ln((N + 1) / (df + 1))</code>, where <code>N</code> is the number of indexed documents and <code>df</code> is the number containing the word.</li>
+        <li>Double the score when the full multi-word query, including common words, appears in consecutive token order. Sort by descending score, breaking ties by filename.</li>
+        <li>Extract a short excerpt around a match and highlight the matched words or phrase.</li>
+      </ol>
+    </div>
+  </dialog>
+
+  <dialog id="reader-dialog" class="reader-drawer" aria-labelledby="reader-file">
+    <div class="dialog-header reader-header">
+      <div class="reader-heading">
+        <h2 id="reader-file"></h2>
+        <span id="reader-type" class="file-type" hidden></span>
+      </div>
+      <div class="reader-actions">
+        <button id="copy-button" class="button" type="button" disabled>
+          <svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg><span id="copy-label">Copy text</span>
+        </button>
+        <button class="icon-button" type="button" data-close aria-label="Close document" autofocus>
+          <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+        </button>
+      </div>
+    </div>
+    <div id="reader-scroll" class="reader-scroll" tabindex="0" aria-label="Document content">
+      <div id="reader-empty" class="reader-message">
+        <div role="status"><strong id="reader-empty-title"></strong><p id="reader-empty-description"></p></div>
+        <button id="refresh-results" class="button" type="button" hidden>Refresh results</button>
+      </div>
+      <article id="document-content" class="document" hidden></article>
+    </div>
+    <span id="copy-feedback" class="sr-only" role="status"></span>
+  </dialog>
+
+  <script id="initial-index" type="application/json">{{ initial_index|tojson }}</script>
+</body>
+</html>

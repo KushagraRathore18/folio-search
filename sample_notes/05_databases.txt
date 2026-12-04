@@ -1,0 +1,3 @@
+Database design notes
+
+A database stores records so applications can retrieve and update them. Database indexes speed up lookups. Relational databases use tables, keys, and SQL queries. A search engine may use a database for metadata while keeping a separate inverted index for full-text search.

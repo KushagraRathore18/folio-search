@@ -1,0 +1,3 @@
+Machine learning field notes
+
+Machine learning systems learn patterns from examples. In Python, machine learning experiments often use numerical arrays, training data, and validation sets. A model can classify text, estimate a score, or recommend a document. Good machine learning practice includes checking data quality and measuring errors.

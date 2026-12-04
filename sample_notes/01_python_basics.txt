@@ -1,0 +1,3 @@
+Python programming notes
+
+Python is a readable programming language used for scripts, web applications, and data analysis. Python functions, lists, dictionaries, and modules make small programs easy to organize. A Python tutorial often starts with loops and functions. Python code can also connect to databases and build a search engine.

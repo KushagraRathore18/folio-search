@@ -1,0 +1,3 @@
+Data pipeline checklist
+
+A data pipeline loads files, validates text encoding, and records skipped inputs. Clean data helps machine learning and database search. A pipeline should report errors clearly so an operator can fix source files. UTF-8 is a useful default for portable notes.
